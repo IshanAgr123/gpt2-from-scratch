@@ -1,0 +1,19 @@
+# Python & Jupyter
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Model checkpoints & large artifacts
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.h5
+checkpoints/
+
+# Environment & OS files
+.env
+venv/
+.venv/
+.DS_Store
+Thumbs.db
