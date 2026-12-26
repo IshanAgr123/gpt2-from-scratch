@@ -23,7 +23,9 @@ A **30.04M-parameter** autoregressive Transformer decoder built from scratch in 
 | With KV-Cache | 240.3 tokens/sec | 0.62s | **2.48x** |
 
 ## Reading the Results
-This project is about training and inference speed, not language quality. The corpus is tiny for a 30M-parameter model and training stops after 400 steps, so validation perplexity stays high (about 655) and the generated text is not coherent. What matters is that AMP halves training time with no change in perplexity, and that KV-caching speeds up generation.
+This project measures training and inference speed, not language quality. AMP halves training time with no change in perplexity, and KV-caching speeds up generation.
+
+Validation perplexity stays high (about 655) for a reason found later: the embeddings used PyTorch's default initialization, which made the position embeddings far larger than the token embeddings and drowned the tokens out. The [`v2-init-and-benchmarks`](https://github.com/IshanAgr123/gpt2-from-scratch/tree/v2-init-and-benchmarks) branch fixes this and adds stricter benchmarks and a check that cached and uncached outputs match. It has not been re-run yet, so the numbers above are still from the original version.
 
 ## How to Run
 Open `gpt2_from_scratch.ipynb` in Google Colab with a GPU runtime (results above are from a Tesla T4) and run the cells in order. The notebook downloads the dataset itself.
