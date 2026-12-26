@@ -1,31 +1,37 @@
 # GPT-2 Language Model (from Scratch)
 
-A **30.04M-parameter** autoregressive Transformer decoder built from scratch in PyTorch on the Tiny Shakespeare corpus (**338,025** BPE tokens using `gpt2` encoding, split **90%** train / **10%** validation) to benchmark training and inference optimizations.
+A **30.04M-parameter** GPT-2 style Transformer decoder built from scratch in PyTorch and trained on Tiny Shakespeare (338,025 BPE tokens, 90% train / 10% validation), to measure what mixed precision and KV-caching do for speed.
 
-## Architecture & Parameter Breakdown
-- **Layers / Heads / Embedding Dim:** 6 layers, 6 heads, 384 embedding dim, 256 context window
-- **Total Parameters:** 30.04M
-  - **Embeddings (with weight-tying):** 19.40M (64.6%)
-  - **Transformer Blocks:** 10.65M (35.4%)
+## Architecture
+- 6 layers, 6 heads, 384 embedding dimension, 256-token context, tied input and output embeddings
+- 19.40M parameters in embeddings (64.6%) and 10.65M in Transformer blocks (35.4%)
 
-## Benchmarks (16GB GPU, 400 Training Steps, 150-Token Generation)
+## Training: FP32 vs Mixed Precision
+400 steps on a Tesla T4. Only training steps are timed, and perplexity covers the whole validation split.
 
-### Training: FP32 vs. AMP (FP16)
-| Precision | Training Time | Final Val Perplexity | Speedup |
+| Precision | Time per Step | Best Validation Perplexity | Speedup |
 | :--- | :---: | :---: | :---: |
-| FP32 | 125.9s | 655.2 | 1.00x |
-| AMP (FP16) | 60.9s | 655.1 | **2.07x** |
+| FP32 | 268.3 ms | 132.3 | 1.00x |
+| AMP (FP16) | 124.0 ms | 131.8 | **2.16x** |
 
-### Inference: Without vs. With KV-Cache
-| Mode | Throughput | Generation Time (150 tokens) | Speedup |
-| :--- | :---: | :---: | :---: |
-| Without KV-Cache | 97.1 tokens/sec | 1.55s | 1.00x |
-| With KV-Cache | 240.3 tokens/sec | 0.62s | **2.48x** |
+## Inference: Without vs With KV-Cache
+Generating 16 sequences at once, median of 9 runs, tokens per second per sequence:
 
-## Reading the Results
-This project measures training and inference speed, not language quality. AMP halves training time with no change in perplexity, and KV-caching speeds up generation.
+| New Tokens | No Cache | KV-Cache | Speedup |
+| :---: | :---: | :---: | :---: |
+| 50 | 121.1 | 219.0 | 1.81x |
+| 100 | 79.1 | 219.5 | 2.78x |
+| 200 | 51.0 | 215.8 | **4.23x** |
 
-Validation perplexity stays high (about 655) for a reason found later: the embeddings used PyTorch's default initialization, which made the position embeddings far larger than the token embeddings and drowned the tokens out. The [`v2-init-and-benchmarks`](https://github.com/IshanAgr123/gpt2-from-scratch/tree/v2-init-and-benchmarks) branch fixes this and adds stricter benchmarks and a check that cached and uncached outputs match. It has not been re-run yet, so the numbers above are still from the original version.
+- **The gain grows with length**, because without a cache the model reprocesses the whole sequence for every new token.
+- **The comparison is fair:** both sides compute output scores for the last position only. Without that, the no-cache side does needless work and the speedup looks like 9.65x.
+- **For a single sequence the gain is small and noisy** on this GPU (0.95x to 1.63x), because the model is small enough that recomputing is cheap.
+- **Cached and uncached outputs match:** the largest logit difference is 1e-5.
+
+## What Changed From the First Version
+The first version reached a validation perplexity of only 655. PyTorch's default embedding initialization made the position embeddings about 34x larger than the token embeddings, which drowned the tokens out. Using GPT-2's initialization brought perplexity down to 132 with the same training budget.
+
+The model is still small and briefly trained, so its text has Shakespeare's shape but does not make much sense.
 
 ## How to Run
-Open `gpt2_from_scratch.ipynb` in Google Colab with a GPU runtime (results above are from a Tesla T4) and run the cells in order. The notebook downloads the dataset itself.
+Open `gpt2_from_scratch.ipynb` in Google Colab with a GPU runtime and run the cells in order. The notebook downloads the dataset itself.
